@@ -80,3 +80,17 @@ Canonical draft: https://github.com/hsoliwal/com.synexia/pull/12465.
 The 107-row catalogue retains HashMultimap owner -, proposed M3SetMultimap, PENDING. No M3 alias, java.base installation or superset completion is claimed. Autoreview remains NO_VERDICT after its mandatory no-tools refusal, without retry or bypass. Hosted CI/review remain pending.
 
 Build: mvn -f m3-jre21/pom.xml package using JDK 21. The unchanged current receiver five-case fixture makes this build select 16,337 cases. Earlier sections above preserve the prior ArrayListMultimap and HashBiMap qualification records.
+
+
+## HashBiMap test ownership and version boundary
+
+The standalone Java 21 artifact remains a Guava **33.4.8** receiver. Its native
+HashBiMap fixture is the byte-identical historically qualified test from
+f06690fa3e874f65515e8fd338a74d636e2c792f (Git blob
+f4bee7bf9830b47d6519453c093a999c77ebd7f9). The current fork reactor retains
+and runs its own unchanged guava-tests/test/com/google/common/collect/HashBiMapTest.java
+against the current guava/src provider; it contains newer flooding-resistance
+and rollback contracts. This fixture selection is not an implementation of
+those newer APIs in the native receiver. Product migration remains a separate
+contract-preserving qualification task; do not treat one owner passing its
+versioned tests as proof of the other. Both source owners remain untouched.
