@@ -36,15 +36,25 @@ public final class M3IndexedListSnapshot<E> extends AbstractList<E> implements R
     private final int[] positions;
     private final int from;
     private final int to;
+    private final boolean reverseOrder;
+    private final M3IndexedListSnapshot<E> reverseOf;
     private volatile BitSet physicalMembership;
 
     private M3IndexedListSnapshot(Object[] values, int[] positions,
                                   int from, int to, BitSet membership) {
+        this(values, positions, from, to, membership, false, null);
+    }
+
+    private M3IndexedListSnapshot(Object[] values, int[] positions,
+                                  int from, int to, BitSet membership,
+                                  boolean reverseOrder, M3IndexedListSnapshot<E> reverseOf) {
         this.values = values;
         this.positions = positions;
         this.from = from;
         this.to = to;
         this.physicalMembership = membership;
+        this.reverseOrder = reverseOrder;
+        this.reverseOf = reverseOf;
     }
 
     public static <E> M3IndexedListSnapshot<E> copyOf(Collection<? extends E> source) {
@@ -74,19 +84,22 @@ public final class M3IndexedListSnapshot<E> extends AbstractList<E> implements R
 
     @SuppressWarnings("unchecked")
     @Override public E get(int ordinal) {
-        return (E) values[positions[from + Objects.checkIndex(ordinal, size())]];
+        return (E) values[physicalIndex(ordinal)];
     }
 
     /** The physical occurrence slot in the privately owned Object[] payload. */
     public int physicalIndex(int ordinal) {
-        return positions[from + Objects.checkIndex(ordinal, size())];
+        Objects.checkIndex(ordinal, size());
+        return positions[reverseOrder ? to - 1 - ordinal : from + ordinal];
     }
 
     /** O(1) immutable, backed-by-own-snapshot view over a half-open index span. */
     @Override public M3IndexedListSnapshot<E> subList(int begin, int end) {
         Objects.checkFromToIndex(begin, end, size());
-        return new M3IndexedListSnapshot<>(values, positions, from + begin, from + end,
-                begin == 0 && end == size() ? physicalMembership : null);
+        int low = reverseOrder ? to - end : from + begin;
+        int high = reverseOrder ? to - begin : from + end;
+        return new M3IndexedListSnapshot<>(values, positions, low, high,
+                begin == 0 && end == size() ? physicalMembership : null, reverseOrder, null);
     }
 
     /** Metadata-only slice, not a re-evaluation of predicates. */
@@ -115,12 +128,29 @@ public final class M3IndexedListSnapshot<E> extends AbstractList<E> implements R
     @Override public void clear() { throw immutable(); }
     @Override protected void removeRange(int begin, int end) { throw immutable(); }
 
-    public int[] physicalIndices() { return Arrays.copyOfRange(positions, from, to); }
+    @Override public void addFirst(E value) { throw immutable(); }
+    @Override public void addLast(E value) { throw immutable(); }
+    @Override public E removeFirst() { throw immutable(); }
+    @Override public E removeLast() { throw immutable(); }
+
+    /** Metadata-only reverse projection over the same immutable payload and index directory. */
+    @Override public M3IndexedListSnapshot<E> reversed() {
+        if (reverseOf != null) return reverseOf;
+        return new M3IndexedListSnapshot<>(values, positions, from, to,
+                physicalMembership, !reverseOrder, this);
+    }
+
+    public int[] physicalIndices() {
+        if (!reverseOrder) return Arrays.copyOfRange(positions, from, to);
+        int[] copy = new int[size()];
+        for (int i = 0; i < copy.length; i++) copy[i] = positions[to - 1 - i];
+        return copy;
+    }
 
     /** Detached copy; mutable callers cannot modify the canonical reference lane. */
     @Override public Object[] toArray() {
         Object[] output = new Object[size()];
-        for (int i = 0; i < output.length; i++) output[i] = values[positions[from + i]];
+        for (int i = 0; i < output.length; i++) output[i] = values[physicalIndex(i)];
         return output;
     }
 
@@ -175,7 +205,7 @@ public final class M3IndexedListSnapshot<E> extends AbstractList<E> implements R
         // index directory in place, preserving duplicate and sorted occurrences.
         int[] admitted = M3IndexMaskCompactor.selectPositions(alignedStates, 1, backend);
         for (int i = 0; i < admitted.length; i++) {
-            admitted[i] = positions[from + admitted[i]];
+            admitted[i] = physicalIndex(admitted[i]);
         }
         // Physical membership is already lazily computable from admitted indexes;
         // do not allocate a separate BitSet until a caller actually requests it.
@@ -200,8 +230,11 @@ public final class M3IndexedListSnapshot<E> extends AbstractList<E> implements R
         }
         if (count == length) {
             // Reuse a complete immutable directory; do not retain a larger sliced one.
-            int[] all = from == 0 && to == positions.length ? positions
-                    : Arrays.copyOfRange(positions, from, to);
+            if (from == 0 && to == positions.length) {
+                return new M3IndexedListSnapshot<>(values, positions, 0, length,
+                        physicalMembership, reverseOrder, null);
+            }
+            int[] all = physicalIndices();
             return new M3IndexedListSnapshot<>(values, all, 0, length, physicalMembership);
         }
         int[] admitted = new int[count];
@@ -210,7 +243,7 @@ public final class M3IndexedListSnapshot<E> extends AbstractList<E> implements R
             long bits = selected[word];
             while (bits != 0) {
                 int logical = (word << 6) + Long.numberOfTrailingZeros(bits);
-                admitted[written++] = positions[from + logical];
+                admitted[written++] = physicalIndex(logical);
                 bits &= bits - 1;
             }
         }
