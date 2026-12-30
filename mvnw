@@ -225,6 +225,9 @@ else
     wrapperUrl="https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.4/maven-wrapper-3.3.4.jar"
   fi
   while IFS="=" read -r key value || [ -n "${key-}${value-}" ]; do
+    # Accept padding around '=' without joining distinct words in a key.
+    key=${key#"${key%%[![:blank:]]*}"}
+    key=${key%"${key##*[![:blank:]]}"}
     case "$key" in wrapperUrl)
       wrapperUrl=$(trim "${value-}")
       break
@@ -281,6 +284,9 @@ fi
 # If specified, validate the SHA-256 sum of the Maven wrapper jar file
 wrapperSha256Sum=""
 while IFS="=" read -r key value || [ -n "${key-}${value-}" ]; do
+  # Accept padding around '=' without joining distinct words in a key.
+  key=${key#"${key%%[![:blank:]]*}"}
+  key=${key%"${key##*[![:blank:]]}"}
   case "$key" in wrapperSha256Sum)
     wrapperSha256Sum=$(trim "${value-}")
     break

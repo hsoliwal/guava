@@ -91,5 +91,17 @@ for ending in '\n' '\r\n' ''; do
   printf 'ignored=true\nwrapperSha256Sum=%064d%b' 0 "$ending" > "$props"
   check invalid "$ending"
 done
+# Editors may pad keys or insert blanks around the equals sign.
+for ending in '\n' '\r\n' ''; do
+  printf '\twrapperUrl \t=\t %s%b' "$url" "$ending" > "$props"
+  check configured padded-url
+done
+# A blank inside the name must not turn an unrelated property into an override.
+printf 'wrapper Url=%s\n' "$url" > "$props"
+check fallback split-key
+printf ' wrapperSha256Sum \t= %s\n' "$checksum" > "$props"
+check valid padded-key
+printf ' wrapperSha256Sum \t= %064d\n' 0 > "$props"
+check invalid padded-key
 [ "$errors" = 0 ] || exit 1
 echo "PASS $total wrapper property cases"
