@@ -35,6 +35,74 @@ public final class M3NativeStorageTest {
   private static final String[] LANES =
       {"keys", "values", "hashes", "before", "after", "positions", "index"};
 
+  @Test public void forwardEntryWriteCannotReviveAStaleIterator() throws Exception {
+    checkStaleBiMapIterator(false);
+  }
+
+  @Test public void inverseEntryWriteCannotReviveAStaleIterator() throws Exception {
+    checkStaleBiMapIterator(true);
+  }
+
+  private static void checkStaleBiMapIterator(boolean inverse) throws Exception {
+    assertCodeSource(HashBiMap.class);
+    BiMap<Integer, Integer> map = biMapView(inverse);
+    Iterator<Map.Entry<Integer, Integer>> it = map.entrySet().iterator();
+    Map.Entry<Integer, Integer> first = it.next();
+    assertEquals(Integer.valueOf(2), it.next().getKey());
+
+    // Removing a different mapping invalidates the iterator, even though both entries are live.
+    assertEquals(Integer.valueOf(3), map.remove(3));
+    assertEquals(Integer.valueOf(1), first.setValue(10));
+    assertEquals(Integer.valueOf(10), first.setValue(11));
+    assertThrows(ConcurrentModificationException.class, it::remove);
+    assertThrows(ConcurrentModificationException.class, it::hasNext);
+    assertThrows(ConcurrentModificationException.class, it::next);
+    assertEquals(Integer.valueOf(2), map.get(2));
+    assertEquals(Integer.valueOf(2), map.inverse().get(2));
+    assertEquals(Integer.valueOf(1), map.inverse().get(11));
+    assertEquals(3, map.size());
+  }
+
+  @Test public void entryWriteCannotExposeARecycledNextSlot() {
+    for (boolean inverse : new boolean[] {false, true}) {
+      BiMap<Integer, Integer> map = biMapView(inverse);
+      Iterator<Map.Entry<Integer, Integer>> it = map.entrySet().iterator();
+      Map.Entry<Integer, Integer> first = it.next();
+      assertEquals(Integer.valueOf(2), map.remove(2));
+      map.put(5, 5);
+      assertEquals(Integer.valueOf(1), first.setValue(10));
+      assertThrows(ConcurrentModificationException.class, it::next);
+      assertEquals(Integer.valueOf(5), map.get(5));
+    }
+  }
+
+  @Test public void ownEntryWritesAllowIterationAndRemovalOfTheNextMapping() {
+    for (boolean inverse : new boolean[] {false, true}) {
+      BiMap<Integer, Integer> map = biMapView(inverse);
+      Iterator<Map.Entry<Integer, Integer>> it = map.entrySet().iterator();
+      Map.Entry<Integer, Integer> first = it.next();
+      assertEquals(Integer.valueOf(1), first.setValue(1));
+      assertThrows(IllegalArgumentException.class, () -> first.setValue(2));
+      assertEquals(Integer.valueOf(1), first.setValue(10));
+      assertEquals(Integer.valueOf(10), first.setValue(11));
+      assertEquals(Integer.valueOf(2), it.next().getKey());
+      it.remove();
+      assertFalse(map.containsKey(2));
+      assertEquals(Integer.valueOf(1), map.inverse().get(11));
+      assertEquals(Integer.valueOf(3), it.next().getKey());
+      assertEquals(Integer.valueOf(4), it.next().getKey());
+      assertFalse(it.hasNext());
+    }
+  }
+
+  private static BiMap<Integer, Integer> biMapView(boolean inverse) {
+    HashBiMap<Integer, Integer> map = HashBiMap.create(4);
+    for (int i = 1; i <= 4; i++) {
+      map.put(i, i);
+    }
+    return inverse ? map.inverse() : map;
+  }
+
   @Test public void exactNativeOwnersAndExtremeKeyHintsRemainLazy() throws Exception {
     assertCodeSource(ArrayListMultimap.class);
     for (int hint : new int[] {0, 22, Integer.MAX_VALUE}) {

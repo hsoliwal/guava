@@ -93,6 +93,8 @@ public final class HashBiMap<K extends @Nullable Object, V extends @Nullable Obj
 
   private static final double LOAD_FACTOR = 1.0;
   private static final int ABSENT = -1;
+  // A successful entry write increments modCount once in delete and once in insert.
+  private static final int REPLACEMENT_MOD_COUNT = 2;
   private static final byte FREE = 0;
   private static final byte LIVE = 1;
   private static final byte DEAD = 2;
@@ -688,7 +690,7 @@ public final class HashBiMap<K extends @Nullable Object, V extends @Nullable Obj
             insert(newEntry, oldDelegate);
             prevInKeyInsertionOrder[oldDelegate] = ABSENT;
             nextInKeyInsertionOrder[oldDelegate] = ABSENT;
-            expectedModCount = modCount;
+            expectedModCount += REPLACEMENT_MOD_COUNT;
             if (toRemove == oldDelegate && toRemoveGeneration == delegateGeneration) {
               toRemove = newEntry;
               toRemoveGeneration = generations[newEntry];
@@ -1429,7 +1431,7 @@ private void reclaimUnreachable() {
                   allocateEntry(key, keyHash, valueSnapshot, valueHashSnapshot));
               bind(newEntry);
               insert(newEntry, ABSENT);
-              expectedModCount = modCount;
+              expectedModCount += REPLACEMENT_MOD_COUNT;
               // JRE intentionally leaves toRemove on the detached old entry.
               return oldKey;
             } finally {
