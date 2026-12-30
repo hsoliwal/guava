@@ -103,5 +103,20 @@ printf ' wrapperSha256Sum \t= %s\n' "$checksum" > "$props"
 check valid padded-key
 printf ' wrapperSha256Sum \t= %064d\n' 0 > "$props"
 check invalid padded-key
+# Properties.store quotes punctuation in URL values. A final '=' belongs to the URL.
+for ending in '\n' '\r\n' ''; do
+  printf '%s%b' 'wrapperUrl=file\:///offline/wrapper.jar?build\=two' "$ending" > "$props"
+  check configured stored-url
+done
+url='file:///offline/wrapper.jar?build='
+for ending in '\n' '\r\n' ''; do
+  printf 'wrapperUrl=%s%b' "$url" "$ending" > "$props"
+  check configured literal-equals
+done
+printf '%s\n' 'wrapperUrl=file\:///offline/wrapper.jar?build\=' > "$props"
+check configured stored-equals
+url='file:///offline/wrapper.jar?X=1!#end'
+printf '%s\n' 'wrapperUrl=file\:///offline/wrapper.jar?X\=1\!\#end' > "$props"
+check configured stored-punctuation
 [ "$errors" = 0 ] || exit 1
 echo "PASS $total wrapper property cases"
