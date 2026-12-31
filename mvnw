@@ -162,14 +162,14 @@ find_maven_basedir() {
     # workaround for JBEAP-8937 (on Solaris 10/Sparc)
     if [ -d "${wdir}" ]; then
       wdir=$(
-        cd "$wdir/.." || exit 1
+        CDPATH= cd "$wdir/.." || exit 1
         pwd
       )
     fi
     # end of workaround
   done
   printf '%s' "$(
-    cd "$basedir" || exit 1
+    CDPATH= cd "$basedir" || exit 1
     pwd
   )"
 }
