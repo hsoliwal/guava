@@ -51,7 +51,9 @@
           <testIncludes>
             <testInclude>guava-tests/test/com/google/common/collect/AndroidIncompatible.java</testInclude>
             <testInclude>guava-tests/test/com/google/common/collect/ArrayListMultimapTest.java</testInclude>
-            <testInclude>guava-tests/test/com/google/common/collect/HashBiMapTest.java</testInclude>
+            <!-- The standalone 33.4.8 receiver and current Guava reactor have different
+                 HashBiMap owners/contracts. Keep both suites in their versioned source scopes. -->
+            <testInclude>m3-jre21/src/test/java/com/google/common/collect/HashBiMapTest.java</testInclude>
             <testInclude>guava-tests/test/com/google/common/collect/HashMultimapTest.java</testInclude>
             <testInclude>guava-tests/test/com/google/common/collect/ReflectionFreeAssertThrows.java</testInclude>
             <testInclude>guava-tests/test/com/google/common/collect/TestExceptions.java</testInclude>
