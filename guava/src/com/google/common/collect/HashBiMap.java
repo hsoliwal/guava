@@ -95,6 +95,8 @@ public final class HashBiMap<K extends @Nullable Object, V extends @Nullable Obj
 
   private static final int ABSENT = -1;
   private static final int ENDPOINT = -2;
+  // Replacing a mapping counts as removing it and inserting its replacement.
+  private static final int REPLACEMENT_MOD_COUNT = 2;
 
   /**
    * Maximum allowed false positive probability of detecting a hash flooding attack given random
@@ -638,7 +640,7 @@ public final class HashBiMap<K extends @Nullable Object, V extends @Nullable Obj
     values[entry] = newValue;
     stamps[entry] = nextStamp++;
     insertIntoTableVToK(entry, newValueHash);
-    modCount += 2;
+    modCount += REPLACEMENT_MOD_COUNT;
   }
 
   /**
@@ -692,7 +694,7 @@ public final class HashBiMap<K extends @Nullable Object, V extends @Nullable Obj
     // insert into insertion order linked list, usually at the end
     setSucceeds(newPredecessor, entry);
     setSucceeds(entry, newSuccessor);
-    modCount += 2;
+    modCount += REPLACEMENT_MOD_COUNT;
   }
 
   @CanIgnoreReturnValue
@@ -919,7 +921,9 @@ public final class HashBiMap<K extends @Nullable Object, V extends @Nullable Obj
 
       @Override
       public void entryReplaced() {
-        expectedModCount = biMap.modCount;
+        // Account only for this entry's write. An unrelated change may have reused
+        // the slot remembered by remove(), even when this entry is still valid.
+        expectedModCount += REPLACEMENT_MOD_COUNT;
       }
     }
 

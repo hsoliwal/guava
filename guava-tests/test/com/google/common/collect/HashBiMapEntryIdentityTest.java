@@ -15,8 +15,11 @@
  */
 package com.google.common.collect;
 
+import static org.junit.Assert.assertThrows;
+
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.ConcurrentModificationException;
 import java.util.Iterator;
 import java.util.Map.Entry;
 import junit.framework.TestCase;
@@ -139,5 +142,108 @@ public final class HashBiMapEntryIdentityTest extends TestCase {
     } catch (IllegalStateException expected) {
     }
     assertEquals("v3", map.get(30));
+  }
+
+  public void testForwardEntryCannotReviveRemoveAfterSlotReuse() {
+    checkStaleRemove(false);
+  }
+
+  public void testInverseEntryCannotReviveRemoveAfterSlotReuse() {
+    checkStaleRemove(true);
+  }
+
+  private static void checkStaleRemove(boolean inverse) {
+    for (boolean flooded : new boolean[] {false, true}) {
+      BiMap<Integer, Integer> map = populatedView(inverse, flooded);
+      Iterator<Entry<Integer, Integer>> iterator = map.entrySet().iterator();
+      Entry<Integer, Integer> first = iterator.next();
+      assertEquals(Integer.valueOf(2), iterator.next().getKey());
+
+      // A different mapping is now in the iterator's remembered slot.
+      assertEquals(Integer.valueOf(2), map.remove(2));
+      assertEquals(Integer.valueOf(1), first.setValue(10));
+      assertThrows(ConcurrentModificationException.class, iterator::remove);
+      assertEquals(Integer.valueOf(4), map.get(4));
+      assertEquals(Integer.valueOf(4), map.inverse().get(4));
+      assertEquals(3, map.size());
+    }
+  }
+
+  public void testEntryCanFollowMovedSlotWithoutRevivingTraversal() {
+    for (boolean inverse : new boolean[] {false, true}) {
+      BiMap<Integer, Integer> map = populatedView(inverse, false);
+      Iterator<Entry<Integer, Integer>> iterator = map.entrySet().iterator();
+      Entry<Integer, Integer> last = iterator.next();
+      while (iterator.hasNext()) {
+        last = iterator.next();
+      }
+      map.remove(1);
+      assertEquals(Integer.valueOf(4), last.setValue(40));
+      assertEquals(Integer.valueOf(40), last.setValue(41));
+      assertEquals(Integer.valueOf(4), map.inverse().get(41));
+      assertThrows(ConcurrentModificationException.class, iterator::hasNext);
+      assertThrows(ConcurrentModificationException.class, iterator::next);
+      assertThrows(ConcurrentModificationException.class, iterator::remove);
+    }
+  }
+
+  public void testEntryDoesNotAbsorbAnotherIteratorsReplacement() {
+    for (boolean inverse : new boolean[] {false, true}) {
+      BiMap<Integer, Integer> map = populatedView(inverse, true);
+      Iterator<Entry<Integer, Integer>> stale = map.entrySet().iterator();
+      Entry<Integer, Integer> first = stale.next();
+      Iterator<Entry<Integer, Integer>> other = map.entrySet().iterator();
+      other.next();
+      assertEquals(Integer.valueOf(2), other.next().setValue(20));
+      assertEquals(Integer.valueOf(1), first.setValue(10));
+      assertThrows(ConcurrentModificationException.class, stale::next);
+      assertThrows(ConcurrentModificationException.class, other::next);
+      assertEquals(Integer.valueOf(10), map.get(1));
+      assertEquals(Integer.valueOf(20), map.get(2));
+    }
+  }
+
+  public void testEntryCannotReviveIteratorAfterReplaceAllRollsBack() {
+    for (boolean inverse : new boolean[] {false, true}) {
+      BiMap<Integer, Integer> map = populatedView(inverse, false);
+      Iterator<Entry<Integer, Integer>> iterator = map.entrySet().iterator();
+      Entry<Integer, Integer> first = iterator.next();
+      assertThrows(IllegalArgumentException.class, () -> map.replaceAll((key, value) -> 10));
+      assertEquals(Integer.valueOf(1), first.setValue(10));
+      assertEquals(Integer.valueOf(1), map.inverse().get(10));
+      assertThrows(ConcurrentModificationException.class, iterator::next);
+    }
+  }
+
+  public void testOwnRepeatedAndRejectedWritesAllowContinuationAndRemoval() {
+    for (boolean inverse : new boolean[] {false, true}) {
+      for (boolean flooded : new boolean[] {false, true}) {
+        BiMap<Integer, Integer> map = populatedView(inverse, flooded);
+        Iterator<Entry<Integer, Integer>> iterator = map.entrySet().iterator();
+        Entry<Integer, Integer> first = iterator.next();
+        assertEquals(Integer.valueOf(1), first.setValue(1));
+        assertThrows(IllegalArgumentException.class, () -> first.setValue(2));
+        assertEquals(Integer.valueOf(1), first.setValue(10));
+        assertEquals(Integer.valueOf(10), first.setValue(11));
+        iterator.remove();
+        assertFalse(map.containsKey(1));
+        assertFalse(map.inverse().containsKey(11));
+        for (int key = 2; key <= 4; key++) {
+          assertEquals(Integer.valueOf(key), iterator.next().getKey());
+        }
+        assertFalse(iterator.hasNext());
+      }
+    }
+  }
+
+  private static BiMap<Integer, Integer> populatedView(boolean inverse, boolean flooded) {
+    HashBiMap<Integer, Integer> map = HashBiMap.create();
+    for (int key = 1; key <= 4; key++) {
+      map.put(key, key);
+    }
+    if (flooded) {
+      map.convertToHashFloodingResistantImplementation();
+    }
+    return inverse ? map.inverse() : map;
   }
 }
