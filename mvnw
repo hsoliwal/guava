@@ -201,6 +201,24 @@ MAVEN_PROJECTBASEDIR=${MAVEN_BASEDIR:-"$BASE_DIR"}
 export MAVEN_PROJECTBASEDIR
 log "$MAVEN_PROJECTBASEDIR"
 
+# Decode punctuation escaped by java.util.Properties.store in a URL value.
+# Consume each escape once so a literal backslash cannot start another escape.
+unescape_url() {
+  rest=$1
+  while [ "${rest#*\\}" != "$rest" ]; do
+    printf '%s' "${rest%%\\*}"
+    rest=${rest#*\\}
+    case "$rest" in
+    ':'*|'='*|'!'*|'#'*|'\'*)
+      printf '%s' "${rest%"${rest#?}"}"
+      rest=${rest#?}
+      ;;
+    *) printf '%s' '\' ;;
+    esac
+  done
+  printf '%s' "$rest"
+}
+
 trim() {
   # MWRAPPER-139:
   #   Trims trailing and leading whitespace, carriage returns, tabs, and linefeeds.
@@ -224,9 +242,17 @@ else
   else
     wrapperUrl="https://repo.maven.apache.org/maven2/org/apache/maven/wrapper/maven-wrapper/3.3.4/maven-wrapper-3.3.4.jar"
   fi
-  while IFS="=" read -r key value; do
+  while IFS= read -r record || [ -n "${record-}" ]; do
+    # Split at the first separator. A final equals sign can be part of the URL.
+    key=${record%%=*}
+    value=${record#"$key"}
+    value=${value#=}
+    # Accept padding around '=' without joining distinct words in a key.
+    key=${key#"${key%%[![:blank:]]*}"}
+    key=${key%"${key##*[![:blank:]]}"}
     case "$key" in wrapperUrl)
       wrapperUrl=$(trim "${value-}")
+      wrapperUrl=$(unescape_url "$wrapperUrl")
       break
       ;;
     esac
@@ -280,7 +306,10 @@ fi
 
 # If specified, validate the SHA-256 sum of the Maven wrapper jar file
 wrapperSha256Sum=""
-while IFS="=" read -r key value; do
+while IFS="=" read -r key value || [ -n "${key-}${value-}" ]; do
+  # Accept padding around '=' without joining distinct words in a key.
+  key=${key#"${key%%[![:blank:]]*}"}
+  key=${key%"${key##*[![:blank:]]}"}
   case "$key" in wrapperSha256Sum)
     wrapperSha256Sum=$(trim "${value-}")
     break
